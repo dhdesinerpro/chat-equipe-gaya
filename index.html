@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
     <link rel="icon" href="data:," />
-    <title>Chat Público da Equipe</title>
+    <title>CHAT DA EQUIPE KAUZ</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700;800&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -408,7 +408,7 @@
         <div class="gate-badge" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
         </div>
-        <h1>Chat da Equipe GAYA</h1>
+        <h1>CHAT DA EQUIPE KAUZ</h1>
         <p class="gate-sub">Entre com o login e a senha da equipe para conversar em tempo real.</p>
         <form id="login-form" autocomplete="off">
           <label class="field">
@@ -447,9 +447,10 @@
     <section id="screen-chat" class="chat-shell" hidden>
       <header class="chat-head">
         <div class="chat-head-top">
-          <h2 class="chat-title">Equipe GAYA</h2>
+          <h2 class="chat-title">EQUIPE KAUZ</h2>
           <span class="conn" id="conn-status"><span class="pip"></span><span id="conn-text">conectando…</span></span>
           <button class="btn-ghost" id="btn-notify" type="button">Notificações: off</button>
+          <button class="btn-ghost" id="btn-sound" type="button">Som: off</button>
           <button class="btn-ghost" id="btn-leave" type="button">Sair</button>
         </div>
         <div class="online-row" id="online-row">
@@ -517,6 +518,7 @@
           lastMsgTs: 0,
           unread: 0,
           notifyOn: false,
+          soundOn: false,
           to: ["Todos"],
           replyTo: null
         };
@@ -579,8 +581,9 @@
         $("reply-cancel").addEventListener("click", function () { setReply(null); });
 
         /* ===== Notificações: som + aviso do navegador quando chega mensagem de outra pessoa ===== */
-        var BASE_TITLE = "Chat Público da Equipe";
+        var BASE_TITLE = "CHAT DA EQUIPE KAUZ";
         function beep() {
+          if (!state.soundOn) return;
           try {
             var ctx = new (window.AudioContext || window.webkitAudioContext)();
             var o = ctx.createOscillator();
@@ -594,6 +597,12 @@
           var b = $("btn-notify");
           if (b) b.textContent = state.notifyOn ? "Notificações: on" : "Notificações: off";
         }
+        /* Som da notificação: padrão desligado. Cada navegador guarda a própria escolha. */
+        try { state.soundOn = localStorage.getItem("kauz-sound") === "on"; } catch (e) {}
+        function updateSoundBtn() {
+          var b = $("btn-sound");
+          if (b) b.textContent = state.soundOn ? "Som: on" : "Som: off";
+        }
         function clearUnread() {
           state.unread = 0;
           document.title = BASE_TITLE;
@@ -606,7 +615,7 @@
             document.title = "(" + state.unread + ") Nova mensagem · " + BASE_TITLE;
             if ("Notification" in window && Notification.permission === "granted") {
               try {
-                new Notification(m.name + " · Equipe GAYA", { body: m.text.slice(0, 200), tag: "equipe-gaya-chat" });
+                new Notification(m.name + " · EQUIPE KAUZ", { body: m.text.slice(0, 200), tag: "equipe-gaya-chat" });
               } catch (e) {}
             }
           }
@@ -654,6 +663,13 @@
           });
         });
         updateNotifyBtn();
+        updateSoundBtn();
+        $("btn-sound").addEventListener("click", function () {
+          state.soundOn = !state.soundOn;
+          try { localStorage.setItem("kauz-sound", state.soundOn ? "on" : "off"); } catch (e) {}
+          updateSoundBtn();
+          if (state.soundOn) beep();
+        });
 
         /* ===== Login ===== */
         $("login-form").addEventListener("submit", function (ev) {
