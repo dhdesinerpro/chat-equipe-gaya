@@ -432,6 +432,7 @@
         <div class="chat-head-top">
           <h2 class="chat-title">Equipe GAYA</h2>
           <span class="conn" id="conn-status"><span class="pip"></span><span id="conn-text">conectando…</span></span>
+          <button class="btn-ghost" id="btn-notify" type="button">Notificações: off</button>
           <button class="btn-ghost" id="btn-leave" type="button">Sair</button>
         </div>
         <div class="online-row" id="online-row">
@@ -486,8 +487,47 @@
           presenceRef: null,
           myPresenceRef: null,
           heartbeat: null,
-          entered: false
+          entered: false,
+          lastMsgTs: 0,
+          unread: 0,
+          notifyOn: false
         };
+
+        /* ===== Notificações: som + aviso do navegador quando chega mensagem de outra pessoa ===== */
+        var BASE_TITLE = "Chat Público da Equipe";
+        function beep() {
+          try {
+            var ctx = new (window.AudioContext || window.webkitAudioContext)();
+            var o = ctx.createOscillator();
+            var g = ctx.createGain();
+            o.connect(g); g.connect(ctx.destination);
+            o.frequency.value = 880; g.gain.value = 0.08;
+            o.start(); o.stop(ctx.currentTime + 0.18);
+          } catch (e) {}
+        }
+        function updateNotifyBtn() {
+          var b = $("btn-notify");
+          if (b) b.textContent = state.notifyOn ? "Notificações: on" : "Notificações: off";
+        }
+        function clearUnread() {
+          state.unread = 0;
+          document.title = BASE_TITLE;
+        }
+        function notifyNew(m) {
+          if (!state.notifyOn) return;
+          beep();
+          if (document.hidden || !document.hasFocus()) {
+            state.unread++;
+            document.title = "(" + state.unread + ") Nova mensagem · " + BASE_TITLE;
+            if ("Notification" in window && Notification.permission === "granted") {
+              try {
+                new Notification(m.name + " · Equipe GAYA", { body: m.text.slice(0, 200), tag: "equipe-gaya-chat" });
+              } catch (e) {}
+            }
+          }
+        }
+        window.addEventListener("focus", clearUnread);
+        document.addEventListener("visibilitychange", function () { if (!document.hidden) clearUnread(); });
 
         function $(id) { return document.getElementById(id); }
         function colorFor(name) {
@@ -514,6 +554,21 @@
             $(id).hidden = id !== screenId;
           });
         }
+
+        /* ===== Botão de notificações (precisa de um toque para o navegador permitir) ===== */
+        $("btn-notify").addEventListener("click", function () {
+          if (!("Notification" in window)) {
+            alert("Este navegador não suporta notificações.");
+            return;
+          }
+          Notification.requestPermission().then(function (perm) {
+            state.notifyOn = perm === "granted";
+            if (state.notifyOn) { clearUnread(); beep(); }
+            updateNotifyBtn();
+            if (!state.notifyOn) alert("Notificação não permitida. Libere as notificações deste site nas configurações do navegador e toque de novo.");
+          });
+        });
+        updateNotifyBtn();
 
         /* ===== Login ===== */
         $("login-form").addEventListener("submit", function (ev) {
@@ -694,6 +749,11 @@
             return { name: String(m.name || "?"), text: String(m.text || ""), ts: typeof m.ts === "number" ? m.ts : Date.now() };
           }).filter(function (m) { return m.text.trim() !== ""; });
           items.sort(function (a, b) { return a.ts - b.ts; });
+
+          /* avisa sobre mensagens novas de outras pessoas (ignora o carregamento inicial) */
+          var fresh = items.filter(function (m) { return m.ts > state.lastMsgTs && m.name !== state.name; });
+          if (state.lastMsgTs > 0) fresh.forEach(notifyNew);
+          if (items.length) state.lastMsgTs = Math.max.apply(null, items.map(function (m) { return m.ts; }));
 
           var lastDay = "";
           items.forEach(function (m) {
