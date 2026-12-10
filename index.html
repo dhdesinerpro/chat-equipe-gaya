@@ -4,7 +4,10 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
-    <link rel="icon" href="data:," />
+    <meta name="theme-color" content="#2743c7" />
+    <link rel="manifest" href="manifest.json" />
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="icon.svg" />
     <title>CHAT DA EQUIPE KAUZ</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -603,23 +606,81 @@
           var b = $("btn-sound");
           if (b) b.textContent = state.soundOn ? "Som: on" : "Som: off";
         }
+        /* Pontinho na barra de tarefas (igual WhatsApp): número no ícone do app
+           instalado + bolinha vermelha no favicon da aba. Funciona mesmo com
+           as notificações desligadas; som e aviso do navegador continuam
+           seguindo o botão "Notificações". A página precisa estar aberta
+           (aba em segundo plano ou app instalado) para o ponto aparecer. */
+        function setTaskbarBadge() {
+          try {
+            if ("setAppBadge" in navigator) {
+              if (state.unread > 0) navigator.setAppBadge(state.unread);
+              else if ("clearAppBadge" in navigator) navigator.clearAppBadge();
+            }
+          } catch (e) {}
+        }
+        function roundRectPath(x, px, py, w, h, r) {
+          x.beginPath();
+          x.moveTo(px + r, py);
+          x.arcTo(px + w, py, px + w, py + h, r);
+          x.arcTo(px + w, py + h, px, py + h, r);
+          x.arcTo(px, py + h, px, py, r);
+          x.arcTo(px, py, px + w, py, r);
+          x.closePath();
+        }
+        function updateFavicon() {
+          try {
+            var link = document.querySelector("link[rel='icon']");
+            if (!link) {
+              link = document.createElement("link");
+              link.rel = "icon";
+              document.head.appendChild(link);
+            }
+            var c = document.createElement("canvas");
+            c.width = 64; c.height = 64;
+            var x = c.getContext("2d");
+            x.fillStyle = "#2743c7";
+            roundRectPath(x, 0, 0, 64, 64, 14);
+            x.fill();
+            x.fillStyle = "#ffffff";
+            x.font = "bold 38px Sora, Manrope, sans-serif";
+            x.textAlign = "center";
+            x.textBaseline = "middle";
+            x.fillText("K", 32, 35);
+            if (state.unread > 0) {
+              var label = state.unread > 9 ? "9+" : String(state.unread);
+              x.fillStyle = "#c62f3b";
+              x.beginPath();
+              x.arc(50, 14, 13, 0, Math.PI * 2);
+              x.fill();
+              x.fillStyle = "#ffffff";
+              x.font = "bold 15px Manrope, sans-serif";
+              x.fillText(label, 50, 15);
+            }
+            link.href = c.toDataURL("image/png");
+          } catch (e) {}
+        }
         function clearUnread() {
           state.unread = 0;
           document.title = BASE_TITLE;
+          setTaskbarBadge();
+          updateFavicon();
         }
         function notifyNew(m) {
-          if (!state.notifyOn) return;
-          beep();
+          if (state.notifyOn) beep();
           if (document.hidden || !document.hasFocus()) {
             state.unread++;
             document.title = "(" + state.unread + ") Nova mensagem · " + BASE_TITLE;
-            if ("Notification" in window && Notification.permission === "granted") {
+            setTaskbarBadge();
+            updateFavicon();
+            if (state.notifyOn && "Notification" in window && Notification.permission === "granted") {
               try {
                 new Notification(m.name + " · EQUIPE KAUZ", { body: m.text.slice(0, 200), tag: "equipe-gaya-chat" });
               } catch (e) {}
             }
           }
         }
+        updateFavicon();
         window.addEventListener("focus", clearUnread);
         document.addEventListener("visibilitychange", function () { if (!document.hidden) clearUnread(); });
 
