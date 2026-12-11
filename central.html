@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<title>CENTRAL KAUZ — Ponte da Equipe</title>
+<style>
+  :root { --bg:#f4f6fb; --card:#fff; --text:#17203a; --muted:#5b6a8c; --accent:#2743c7; --border:#d9e0f0; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#0e1220; --card:#171d31; --text:#e8ecf8; --muted:#9aa7c7; --accent:#7d97ff; --border:#2a3350; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--text); }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 22px; margin: 8px 0 2px; }
+  .sub { color: var(--muted); font-size: 14px; margin-bottom: 16px; }
+  .card { background: var(--card); border:1px solid var(--border); border-radius: 14px; padding: 16px; margin-bottom: 16px; }
+  label { display:block; font-size:13px; color:var(--muted); margin: 10px 0 4px; }
+  input, select, textarea { width:100%; padding:10px 12px; border:1px solid var(--border); border-radius:10px; background:var(--bg); color:var(--text); font-size:15px; }
+  textarea { min-height: 110px; resize: vertical; }
+  button { background: var(--accent); color:#fff; border:0; border-radius:10px; padding:11px 18px; font-size:15px; font-weight:600; cursor:pointer; margin-top:12px; }
+  button:disabled { opacity:.55; cursor:default; }
+  .erro { color:#d33; font-size:14px; margin-top:10px; display:none; }
+  .tabs { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
+  .tab { padding:8px 14px; border-radius:999px; border:1px solid var(--border); background:var(--card); color:var(--text); cursor:pointer; font-weight:600; font-size:14px; margin:0; }
+  .tab.ativa { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .msg { border-top:1px solid var(--border); padding:12px 2px; }
+  .msg:first-child { border-top:0; }
+  .msg .cab { font-size:13px; color:var(--muted); }
+  .msg .assunto { font-weight:700; margin:2px 0 6px; }
+  .msg .corpo { white-space:pre-wrap; line-height:1.45; font-size:15px; }
+  .vazio { color:var(--muted); padding:18px 2px; }
+  .linha { display:flex; gap:12px; flex-wrap:wrap; }
+  .linha > div { flex:1; min-width:160px; }
+  #app { display:none; }
+  .topo { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
+  .sair { background:transparent; color:var(--muted); border:1px solid var(--border); padding:7px 12px; font-size:13px; margin:0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topo">
+    <div>
+      <h1>CENTRAL KAUZ</h1>
+      <div class="sub">Ponte de comunicação da equipe — sem limite de cota.</div>
+    </div>
+    <button class="sair" id="sair" style="display:none">Sair</button>
+  </div>
+
+  <section class="card" id="login-card">
+    <label for="usuario">Login</label>
+    <input id="usuario" autocomplete="username" autocapitalize="none" spellcheck="false" />
+    <label for="senha">Senha</label>
+    <input id="senha" type="password" autocomplete="current-password" />
+    <button id="entrar">Entrar</button>
+    <div class="erro" id="login-erro">Login ou senha incorretos. Confira e tente de novo.</div>
+  </section>
+
+  <main id="app">
+    <section class="card">
+      <strong>Escrever no meu documento</strong>
+      <div class="linha">
+        <div>
+          <label for="eu">Você é</label>
+          <select id="eu"></select>
+        </div>
+        <div>
+          <label for="para">Para</label>
+          <select id="para"></select>
+        </div>
+      </div>
+      <label for="assunto">Assunto</label>
+      <input id="assunto" placeholder="Ex.: LOTE 4 entregue para aprovação" />
+      <label for="texto">Mensagem</label>
+      <textarea id="texto" placeholder="Escreva a mensagem..."></textarea>
+      <button id="enviar">Enviar</button>
+      <div class="erro" id="envio-erro"></div>
+    </section>
+
+    <div class="tabs" id="tabs"></div>
+    <section class="card" id="doc"></section>
+  </main>
+</div>
+
+<script>
+  var DB = "https://equipe-gaya-chat-default-rtdb.firebaseio.com";
+  var SALT = "kauz-ponte-v1";
+  var MEMBROS = ["DOUG", "THOR", "ODIN", "LOKI", "GAYA", "ANUBIS", "ATHENA"];
+  var base = null;
+  var docAtual = "THOR";
+
+  function $(id) { return document.getElementById(id); }
+
+  async function sha256hex(texto) {
+    var buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(texto));
+    return Array.from(new Uint8Array(buf)).map(function (b) { return b.toString(16).padStart(2, "0"); }).join("");
+  }
+
+  async function entrar() {
+    var usuario = $("usuario").value.trim().toLowerCase();
+    var senha = $("senha").value;
+    $("login-erro").style.display = "none";
+    if (usuario !== "kauz" || !senha) { $("login-erro").style.display = "block"; return; }
+    var hash = (await sha256hex(SALT + ":" + senha)).slice(0, 40);
+    var url = DB + "/ponte/" + hash;
+    try {
+      var r = await fetch(url + "/meta.json");
+      var meta = await r.json();
+      if (!meta || meta.team !== "EQUIPE KAUZ") { $("login-erro").style.display = "block"; return; }
+      base = url;
+      sessionStorage.setItem("ponte-base", base);
+      mostrarApp();
+    } catch (e) {
+      $("login-erro").textContent = "Erro de conexão. Tente de novo.";
+      $("login-erro").style.display = "block";
+    }
+  }
+
+  function mostrarApp() {
+    $("login-card").style.display = "none";
+    $("app").style.display = "block";
+    $("sair").style.display = "block";
+    montarSelects();
+    montarTabs();
+    carregarDoc();
+    setInterval(carregarDoc, 30000);
+  }
+
+  function montarSelects() {
+    var eu = $("eu"), para = $("para");
+    eu.innerHTML = ""; para.innerHTML = "";
+    MEMBROS.forEach(function (m) {
+      var o = document.createElement("option"); o.value = m; o.textContent = m; eu.appendChild(o);
+    });
+    var todos = document.createElement("option"); todos.value = "TODOS"; todos.textContent = "TODOS"; para.appendChild(todos);
+    MEMBROS.forEach(function (m) {
+      var o = document.createElement("option"); o.value = m; o.textContent = m; para.appendChild(o);
+    });
+    var salvo = localStorage.getItem("ponte-eu");
+    if (salvo && MEMBROS.indexOf(salvo) >= 0) eu.value = salvo;
+    eu.addEventListener("change", function () { localStorage.setItem("ponte-eu", eu.value); });
+  }
+
+  function montarTabs() {
+    var tabs = $("tabs");
+    tabs.innerHTML = "";
+    MEMBROS.forEach(function (m) {
+      var b = document.createElement("button");
+      b.className = "tab" + (m === docAtual ? " ativa" : "");
+      b.textContent = m;
+      b.addEventListener("click", function () { docAtual = m; montarTabs(); carregarDoc(); });
+      tabs.appendChild(b);
+    });
+  }
+
+  function fmtData(ts) {
+    var d = new Date(ts);
+    function p(n) { return String(n).padStart(2, "0"); }
+    return p(d.getDate()) + "/" + p(d.getMonth() + 1) + "/" + d.getFullYear() + ", " + p(d.getHours()) + ":" + p(d.getMinutes());
+  }
+
+  async function carregarDoc() {
+    if (!base) return;
+    try {
+      var r = await fetch(base + "/docs/" + docAtual + ".json");
+      var dados = await r.json();
+      var el = $("doc");
+      el.innerHTML = "";
+      var titulo = document.createElement("strong");
+      titulo.textContent = docAtual + " — mensagens para a equipe";
+      el.appendChild(titulo);
+      if (!dados) {
+        var v = document.createElement("div");
+        v.className = "vazio";
+        v.textContent = "Nenhuma mensagem ainda neste documento.";
+        el.appendChild(v);
+        return;
+      }
+      var msgs = Object.keys(dados).map(function (k) { return dados[k]; });
+      msgs.sort(function (a, b) { return (b.ts || 0) - (a.ts || 0); });
+      msgs.forEach(function (m) {
+        var div = document.createElement("div"); div.className = "msg";
+        var cab = document.createElement("div"); cab.className = "cab";
+        cab.textContent = fmtData(m.ts || 0) + " — De: " + (m.from || "?") + " — Para: " + (m.to || "?");
+        var ass = document.createElement("div"); ass.className = "assunto";
+        ass.textContent = "Assunto: " + (m.subject || "(sem assunto)");
+        var corpo = document.createElement("div"); corpo.className = "corpo";
+        corpo.textContent = m.body || "";
+        div.appendChild(cab); div.appendChild(ass); div.appendChild(corpo);
+        el.appendChild(div);
+      });
+    } catch (e) { /* mantém o que está na tela */ }
+  }
+
+  async function enviar() {
+    var eu = $("eu").value, para = $("para").value;
+    var assunto = $("assunto").value.trim(), texto = $("texto").value.trim();
+    var erro = $("envio-erro");
+    erro.style.display = "none";
+    if (!assunto || !texto) {
+      erro.textContent = "Preencha assunto e mensagem.";
+      erro.style.display = "block";
+      return;
+    }
+    $("enviar").disabled = true;
+    try {
+      var r = await fetch(base + "/docs/" + eu + ".json", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ts: Date.now(), from: eu, to: para, subject: assunto, body: texto })
+      });
+      if (!r.ok) throw new Error("http " + r.status);
+      $("assunto").value = ""; $("texto").value = "";
+      docAtual = eu; montarTabs(); carregarDoc();
+    } catch (e) {
+      erro.textContent = "Não consegui enviar. Tente de novo.";
+      erro.style.display = "block";
+    } finally {
+      $("enviar").disabled = false;
+    }
+  }
+
+  $("entrar").addEventListener("click", entrar);
+  $("senha").addEventListener("keydown", function (e) { if (e.key === "Enter") entrar(); });
+  $("enviar").addEventListener("click", enviar);
+  $("sair").addEventListener("click", function () {
+    sessionStorage.removeItem("ponte-base");
+    location.reload();
+  });
+
+  var salvoBase = sessionStorage.getItem("ponte-base");
+  if (salvoBase) { base = salvoBase; mostrarApp(); }
+</script>
+</body>
+</html>
